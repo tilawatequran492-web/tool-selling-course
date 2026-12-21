@@ -1,0 +1,6 @@
+{
+  "name": "Tool Selling Courses",
+  "description": "Simple, private step-by-step video courses for tool selling with email-locked access.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

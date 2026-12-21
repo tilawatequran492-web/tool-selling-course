@@ -1,0 +1,93 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-obsidian: #070512;
+  --color-surface: #100B22;
+  --color-surface-elevated: #16102E;
+  --color-border-crisp: #231A40;
+  --color-violet-primary: #7C5CFF;
+  --color-violet-hover: #6A48F5;
+  --color-violet-soft: #9B82FF;
+  --color-text-secondary: #A39CB8;
+  --color-locked-fg: #FF4D6A;
+  --color-locked-bg: #2A1525;
+  --color-unlocked-fg: #22C55E;
+  --color-unlocked-bg: #0D2618;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    background-color: #070512;
+    color: #ffffff;
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: #070512;
+    color: #ffffff;
+    overflow-x: hidden;
+  }
+
+  button,
+  a,
+  input,
+  textarea,
+  select {
+    font-family: inherit;
+  }
+}
+
+@keyframes lockShake {
+  0%, 100% { transform: translateX(0) rotate(0deg) scale(1); }
+  15% { transform: translateX(-5px) rotate(-8deg) scale(1.08); }
+  30% { transform: translateX(5px) rotate(8deg) scale(1.12); }
+  45% { transform: translateX(-4px) rotate(-5deg) scale(1.08); }
+  60% { transform: translateX(4px) rotate(5deg) scale(1.05); }
+  75% { transform: translateX(-2px) rotate(-2deg) scale(1.02); }
+}
+
+.animate-lock-shake {
+  animation: lockShake 0.55s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes watermarkDrift {
+  0% { transform: translate(8%, 12%); }
+  25% { transform: translate(58%, 22%); }
+  50% { transform: translate(62%, 72%); }
+  75% { transform: translate(14%, 68%); }
+  100% { transform: translate(8%, 12%); }
+}
+
+.animate-watermark-drift {
+  animation: watermarkDrift 38s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-lock-shake,
+  .animate-watermark-drift {
+    animation: none !important;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* Custom crisp scrollbar for dark surfaces */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #070512;
+}
+::-webkit-scrollbar-thumb {
+  background: #231A40;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #7C5CFF;
+}

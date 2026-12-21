@@ -1,0 +1,163 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'tilawatequran492@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Entity validation blueprints
+    function isValidCourse(data) {
+      return data.keys().hasAll([
+          'dayNumber', 'videoNumber', 'title', 'description',
+          'thumbnailUrl', 'duration', 'resolutionLabel',
+          'sortOrder', 'isPublished', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'dayNumber', 'videoNumber', 'title', 'description',
+          'thumbnailUrl', 'duration', 'resolutionLabel',
+          'sortOrder', 'isPublished', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.dayNumber is int && data.dayNumber >= 1 && data.dayNumber <= 365 &&
+        data.videoNumber is int && data.videoNumber >= 1 && data.videoNumber <= 999 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.description is string && data.description.size() <= 1000 &&
+        data.thumbnailUrl is string && data.thumbnailUrl.size() <= 512 &&
+        data.duration is string && data.duration.size() >= 1 && data.duration.size() <= 32 &&
+        data.resolutionLabel in ['1080p HD', '4K UHD'] &&
+        data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+        data.isPublished is bool &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.displayName is string && data.displayName.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClientAccess(data) {
+      return data.keys().hasAll(['email', 'isGloballyUnlocked', 'unlockedVideoIds', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['email', 'isGloballyUnlocked', 'unlockedVideoIds', 'createdAt', 'updatedAt']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.isGloballyUnlocked is bool &&
+        data.unlockedVideoIds is list && data.unlockedVideoIds.size() <= 200 &&
+        (data.unlockedVideoIds.size() == 0 || data.unlockedVideoIds[0] is string) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.createdAt is timestamp;
+    }
+
+    // Public catalog metadata (strictly no video URLs stored here)
+    match /courses/{courseId} {
+      allow get: if isValidId(courseId) && (existing().isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdmin();
+      allow create: if isAdmin() && isValidId(courseId) && isValidCourse(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(courseId) && isValidCourse(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'dayNumber', 'videoNumber', 'title', 'description',
+          'thumbnailUrl', 'duration', 'resolutionLabel',
+          'sortOrder', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(courseId);
+    }
+
+    // Private user profiles (PII strictly isolated)
+    match /users/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(userId) && request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().email == request.auth.token.email &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) &&
+        (request.auth.uid == userId || isAdmin()) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Client email entitlements (strictly owner-verified email or admin)
+    match /clients/{clientId} {
+      allow get: if isVerified() && isValidId(clientId) && (
+        isAdmin() || existing().email == request.auth.token.email
+      );
+      allow list: if isVerified() && (
+        isAdmin() || resource.data.email == request.auth.token.email
+      );
+      allow create: if isAdmin() && isValidId(clientId) && isValidClientAccess(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(clientId) && isValidClientAccess(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'email', 'isGloballyUnlocked', 'unlockedVideoIds', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(clientId);
+    }
+
+    // Admin registry (bootstrap admin protected)
+    match /admins/{adminId} {
+      allow get: if isVerified() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminId) && isValidAdminRecord(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(adminId) && adminId != request.auth.uid;
+    }
+
+    // Startup connection check path
+    match /test/connection {
+      allow get: if false;
+    }
+  }
+}

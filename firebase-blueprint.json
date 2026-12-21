@@ -1,0 +1,79 @@
+{
+  "entities": {
+    "Course": {
+      "title": "Course",
+      "description": "Public course lesson metadata without private video streaming URLs.",
+      "type": "object",
+      "properties": {
+        "dayNumber": { "type": "number", "description": "Sequential course day number" },
+        "videoNumber": { "type": "number", "description": "Video index within the day or series" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "thumbnailUrl": { "type": "string", "minLength": 0, "maxLength": 512 },
+        "duration": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "resolutionLabel": { "type": "string", "enum": ["1080p HD", "4K UHD"] },
+        "sortOrder": { "type": "number" },
+        "isPublished": { "type": "boolean" },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dayNumber", "videoNumber", "title", "description", "thumbnailUrl", "duration", "resolutionLabel", "sortOrder", "isPublished", "ownerId", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile isolated to the owner or admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "ClientAccess": {
+      "title": "ClientAccess",
+      "description": "Email-locked entitlement record managed strictly by administrators.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "isGloballyUnlocked": { "type": "boolean" },
+        "unlockedVideoIds": { "type": "array", "description": "Bounded list of explicitly unlocked video IDs" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "isGloballyUnlocked", "unlockedVideoIds", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Administrator registry doc checked by security rules.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/courses/{courseId}": {
+      "schema": { "$ref": "#/entities/Course" },
+      "description": "Public lesson catalog metadata (never contains private stream URLs)."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile documents readable only by the owning user or an admin."
+    },
+    "/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/ClientAccess" },
+      "description": "Admin-managed client email access entitlements."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Administrator allowlist documents."
+    }
+  }
+}
