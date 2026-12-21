@@ -977,7 +977,7 @@ export function AdminPanel({ onExitToSite }: { onExitToSite: () => void }) {
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
                     <div className="md:col-span-5">
                       <label htmlFor="new-client-email" className="block text-xs font-semibold text-[#A39CB8] mb-2">
-                        Approved Google Email
+                        Approved Email
                       </label>
                       <input
                         id="new-client-email"
@@ -985,7 +985,7 @@ export function AdminPanel({ onExitToSite }: { onExitToSite: () => void }) {
                         required
                         value={newClientEmail}
                         onChange={(e) => setNewClientEmail(e.target.value)}
-                        placeholder="client@gmail.com"
+                        placeholder="client@example.com"
                         className="w-full rounded-xl bg-[#070512] border border-[#231A40] focus:border-[#7C5CFF] text-white px-4 py-2.5 text-sm outline-none"
                       />
                     </div>

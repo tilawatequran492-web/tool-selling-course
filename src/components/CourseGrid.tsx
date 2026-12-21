@@ -172,7 +172,7 @@ export function CourseGrid({ videos, loading, onSelectVideo }: CourseGridProps) 
               </h2>
             </div>
             <p className="text-sm text-[#A39CB8] max-w-sm">
-              All videos are locked by default. Sign in with an approved Google account to unlock and watch them.
+              All videos are locked by default. Log in with an admin-approved email code to unlock and watch them.
             </p>
           </div>
 

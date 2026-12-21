@@ -54,7 +54,7 @@ export function Hero({
           transition={{ duration: 0.5, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
           className="mx-auto mt-4 max-w-xl text-base sm:text-lg text-[#A39CB8] leading-relaxed"
         >
-          Watch easy, day-by-day lessons and extra classes made for beginners. Sign in with your approved Google account to unlock your videos.
+          Watch easy, day-by-day lessons and extra classes made for beginners. Log in with your approved email code to unlock your videos.
         </motion.p>
 
         <motion.div
@@ -78,7 +78,7 @@ export function Hero({
               onClick={onOpenAuth}
               className="rounded-full bg-[#100B22] hover:bg-[#16102E] border border-[#231A40] hover:border-[#7C5CFF] text-white text-sm sm:text-base font-semibold px-7 py-3 transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C5CFF]"
             >
-              Continue with Google
+              Login with Email
             </button>
           )}
         </motion.div>
@@ -182,7 +182,7 @@ export function Hero({
                     {unlockedCount} of {totalLessons} unlocked for {user.email}
                   </span>
                 ) : (
-                  <span>Sign in with Google to check access</span>
+                  <span>Log in with email to check access</span>
                 )}
               </div>
             </div>
@@ -209,8 +209,8 @@ export function Hero({
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-sm font-bold text-white">Google Sign-In</p>
-                <p className="text-xs text-[#A39CB8]">Approved email accounts only</p>
+                <p className="text-sm font-bold text-white">Email Code Lock</p>
+                <p className="text-xs text-[#A39CB8]">Admin-approved emails only</p>
               </div>
             </div>
 

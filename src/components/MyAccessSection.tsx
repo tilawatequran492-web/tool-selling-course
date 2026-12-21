@@ -27,9 +27,9 @@ export function MyAccessSection({ user, videos, onOpenAuth, onSelectVideo }: MyA
               <p className="mt-2 text-sm text-[#A39CB8] max-w-xl leading-relaxed">
                 {user
                   ? user.isApproved
-                    ? 'Your Google account is approved. Click any unlocked video below to start watching.'
-                    : 'You are signed in, but no videos are unlocked for this Google email yet.'
-                  : 'Sign in with your approved Google email to check your unlocked videos and device limit.'}
+                    ? 'Your email is approved. Click any unlocked video below to start watching.'
+                    : 'You are logged in, but no videos are unlocked for this email yet.'
+                  : 'Log in with your admin-approved email code to check your unlocked videos and device limit.'}
               </p>
 
               {user && typeof user.maxDevices === 'number' && (
@@ -47,7 +47,7 @@ export function MyAccessSection({ user, videos, onOpenAuth, onSelectVideo }: MyA
                 className="inline-flex items-center justify-center gap-2 rounded-full bg-[#7C5CFF] hover:bg-[#6A48F5] text-white text-sm font-semibold px-6 py-3 transition-colors cursor-pointer shrink-0 self-start lg:self-auto"
               >
                 <ShieldCheck className="w-4 h-4" />
-                Continue with Google
+                Login with Email
               </button>
             ) : (
               <div className="min-w-[220px]">

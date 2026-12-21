@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { normalizeEmail, type DeviceEntry, type DevicePolicy } from './security.ts';
@@ -62,16 +63,36 @@ export interface AuthSessionRecord {
   createdAt: string;
 }
 
+export interface OtpChallengeRecord {
+  id: string;
+  email: string;
+  codeHash: string;
+  attempts: number;
+  expiresAt: string;
+  createdAt: string;
+}
+
 export interface AppDatabase {
   admins: AdminRecord[];
   videos: VideoRecord[];
   clients: ClientRecord[];
   clientVideoAccess: ClientVideoAccessRecord[];
   authSessions: AuthSessionRecord[];
+  otpChallenges: OtpChallengeRecord[];
   signingSecret: string;
 }
 
-export const DATA_DIR = path.resolve(process.cwd(), '.data');
+function resolveDataDir(): string {
+  if (process.env.DATA_DIR && process.env.DATA_DIR.trim()) {
+    return path.resolve(process.env.DATA_DIR.trim());
+  }
+  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    return path.join(os.tmpdir(), 'tool-selling-courses-data');
+  }
+  return path.resolve(process.cwd(), '.data');
+}
+
+export const DATA_DIR = resolveDataDir();
 export const VIDEOS_DIR = path.join(DATA_DIR, 'videos');
 export const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 const STORE_PATH = path.join(DATA_DIR, 'store.json');
@@ -89,6 +110,7 @@ function createEmptyDatabase(): AppDatabase {
     clients: [],
     clientVideoAccess: [],
     authSessions: [],
+    otpChallenges: [],
     signingSecret: process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
   };
 }
@@ -124,6 +146,7 @@ export function loadDatabase(): AppDatabase {
           : [],
         clientVideoAccess: Array.isArray(parsed.clientVideoAccess) ? parsed.clientVideoAccess : [],
         authSessions: Array.isArray(parsed.authSessions) ? parsed.authSessions : [],
+        otpChallenges: Array.isArray(parsed.otpChallenges) ? parsed.otpChallenges : [],
         signingSecret:
           process.env.SESSION_SECRET ||
           (typeof parsed.signingSecret === 'string' && parsed.signingSecret.length >= 32
@@ -152,4 +175,5 @@ export function saveDatabase(db: AppDatabase): void {
 export function pruneExpiredAuthRecords(db: AppDatabase): void {
   const nowMs = Date.now();
   db.authSessions = db.authSessions.filter((s) => Date.parse(s.expiresAt) > nowMs);
+  db.otpChallenges = db.otpChallenges.filter((o) => Date.parse(o.expiresAt) > nowMs);
 }

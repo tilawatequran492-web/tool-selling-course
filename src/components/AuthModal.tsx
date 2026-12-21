@@ -1,15 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { X, Loader2, ShieldCheck, ArrowRight } from 'lucide-react';
+import { X, Mail, ShieldCheck, ArrowRight, Loader2 } from 'lucide-react';
 import { apiRequest, setClientMemoryToken } from '../lib/api';
 import { getClientDeviceInfo } from '../lib/device';
-import {
-  formatFirebaseAuthError,
-  getFirebaseAuthErrorCode,
-  isRunningInIframe,
-  signInWithGooglePopup,
-  signInWithGoogleRedirect,
-} from '../lib/firebase';
 import { isValidCourseEmail } from '../utils/course';
 import type { ClientUser } from '../types/app';
 
@@ -19,98 +12,84 @@ interface AuthModalProps {
   onAuthenticated: (user: ClientUser) => void;
 }
 
-function GoogleIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
-      <path
-        fill="#EA4335"
-        d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.9 1.5l2.6-2.5C16.8 3.3 14.6 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12s4.3 9.6 9.6 9.6c5.5 0 9.2-3.9 9.2-9.4 0-.6-.1-1.1-.2-1.6H12z"
-      />
-      <path fill="#34A853" d="M3.5 7.4l3.2 2.4C7.6 7.9 9.6 6.4 12 6.4c1.9 0 3.1.8 3.9 1.5l2.6-2.5C16.8 3.3 14.6 2.4 12 2.4c-3.7 0-6.9 2.1-8.5 5z" />
-      <path fill="#FBBC05" d="M12 21.6c2.5 0 4.6-.8 6.2-2.3l-2.9-2.4c-.8.6-1.9 1-3.3 1-2.5 0-4.7-1.7-5.4-4l-3.2 2.5c1.6 3.1 4.8 5.2 8.6 5.2z" />
-      <path fill="#4285F4" d="M21.2 12.2c0-.6-.1-1.1-.2-1.6H12v3.9h5.5c-.3 1.2-1 2.2-2 2.9l2.9 2.4c1.7-1.6 2.8-4 2.8-7.6z" />
-    </svg>
-  );
-}
-
 export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
-  const [emailHint, setEmailHint] = useState('');
-  const [googleBusy, setGoogleBusy] = useState(false);
-  const [redirectBusy, setRedirectBusy] = useState(false);
-  const [showRedirectFallback, setShowRedirectFallback] = useState(false);
+  const [step, setStep] = useState<'email' | 'otp'>('email');
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [previewCode, setPreviewCode] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const resetAndClose = () => {
+    setStep('email');
+    setCode('');
+    setPreviewCode(null);
     setError(null);
-    setShowRedirectFallback(false);
     onClose();
   };
 
-  const handleRedirectLogin = async () => {
+  const handleRequestOtp = async (e: FormEvent) => {
+    e.preventDefault();
     setError(null);
-    const trimmed = emailHint.trim().toLowerCase();
-    if (trimmed && !isValidCourseEmail(trimmed)) {
-      setError('Please enter a valid Google email address, or leave it blank.');
+    const normalized = email.trim().toLowerCase();
+    if (!isValidCourseEmail(normalized)) {
+      setError('Please enter a valid email address.');
       return;
     }
-    setRedirectBusy(true);
+
+    setBusy(true);
     try {
-      await signInWithGoogleRedirect(trimmed || undefined);
+      const res = await apiRequest<{
+        sent: boolean;
+        email: string;
+        deliveryMode: 'email' | 'preview';
+        previewCode?: string;
+      }>('/api/auth/request-otp', {
+        method: 'POST',
+        body: JSON.stringify({ email: normalized }),
+      });
+      setEmail(res.email);
+      setPreviewCode(res.deliveryMode === 'preview' && res.previewCode ? res.previewCode : null);
+      setStep('otp');
     } catch (err) {
-      setError(formatFirebaseAuthError(err));
-      setRedirectBusy(false);
+      setError(err instanceof Error ? err.message : 'Could not send verification code.');
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleGoogleLogin = async (e?: FormEvent) => {
-    if (e) e.preventDefault();
+  const handleVerifyOtp = async (e: FormEvent) => {
+    e.preventDefault();
     setError(null);
-    setShowRedirectFallback(false);
-
-    const trimmed = emailHint.trim().toLowerCase();
-    if (trimmed && !isValidCourseEmail(trimmed)) {
-      setError('Please enter a valid Google email address, or leave it blank.');
+    const cleanCode = code.trim();
+    if (!/^\d{6}$/.test(cleanCode)) {
+      setError('Enter the 6-digit verification code.');
       return;
     }
 
-    setGoogleBusy(true);
+    setBusy(true);
     try {
-      const { idToken } = await signInWithGooglePopup(trimmed || undefined);
       const { deviceId, deviceLabel } = getClientDeviceInfo();
       const res = await apiRequest<{
         authenticated: boolean;
         sessionToken?: string;
         user: ClientUser;
-      }>('/api/auth/firebase-login', {
+      }>('/api/auth/verify-otp', {
         method: 'POST',
-        body: JSON.stringify({ idToken, deviceId, deviceLabel }),
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          code: cleanCode,
+          deviceId,
+          deviceLabel,
+        }),
       });
       if (res.sessionToken) setClientMemoryToken(res.sessionToken);
       onAuthenticated(res.user);
       resetAndClose();
     } catch (err) {
-      const code = getFirebaseAuthErrorCode(err);
-      const popupBlocked =
-        code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment';
-
-      if (popupBlocked && !isRunningInIframe()) {
-        // Seamlessly switch to same-tab Google redirect on normal browser windows
-        try {
-          await signInWithGoogleRedirect(trimmed || undefined);
-          return;
-        } catch (redirErr) {
-          setError(formatFirebaseAuthError(redirErr));
-          setShowRedirectFallback(true);
-          return;
-        }
-      }
-
-      if (popupBlocked) {
-        setShowRedirectFallback(true);
-      }
-      setError(formatFirebaseAuthError(err));
+      setError(err instanceof Error ? err.message : 'Verification failed.');
     } finally {
-      setGoogleBusy(false);
+      setBusy(false);
     }
   };
 
@@ -148,14 +127,16 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
             </button>
 
             <div className="w-12 h-12 rounded-2xl bg-[#16102E] border border-[#231A40] text-[#9B82FF] flex items-center justify-center mb-5">
-              <ShieldCheck className="w-5 h-5" />
+              {step === 'email' ? <Mail className="w-5 h-5" /> : <ShieldCheck className="w-5 h-5" />}
             </div>
 
             <h2 id="auth-modal-title" className="text-2xl font-bold text-white tracking-tight">
-              Continue with Google
+              {step === 'email' ? 'Login with Email Code' : 'Enter Verification Code'}
             </h2>
             <p className="mt-2 text-sm text-[#A39CB8] leading-relaxed">
-              Type your Google email (optional) and sign in with Google. Only approved accounts can watch unlocked videos, locked to your registered device(s).
+              {step === 'email'
+                ? 'Only admin-approved emails can receive a 6-digit login code. Enter your email below.'
+                : `Enter the 6-digit code sent for ${email}. Your session binds to this device.`}
             </p>
 
             {error && (
@@ -164,46 +145,93 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
               </div>
             )}
 
-            <form onSubmit={handleGoogleLogin} className="mt-6 space-y-3.5">
-              <div>
-                <label htmlFor="client-email-hint" className="block text-xs font-semibold text-[#A39CB8] mb-2">
-                  Your Google Email (Optional)
-                </label>
-                <input
-                  id="client-email-hint"
-                  type="email"
-                  value={emailHint}
-                  onChange={(e) => setEmailHint(e.target.value)}
-                  placeholder="you@gmail.com"
-                  className="w-full rounded-xl bg-[#070512] border border-[#231A40] focus:border-[#7C5CFF] text-white placeholder-[#A39CB8]/50 px-4 py-3 text-sm outline-none transition-colors"
-                />
-              </div>
+            {step === 'email' ? (
+              <form onSubmit={handleRequestOtp} className="mt-6 space-y-4">
+                <div>
+                  <label htmlFor="client-email-input" className="block text-xs font-semibold text-[#A39CB8] mb-2">
+                    Approved Email Address
+                  </label>
+                  <input
+                    id="client-email-input"
+                    type="email"
+                    required
+                    autoFocus
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="w-full rounded-xl bg-[#070512] border border-[#231A40] focus:border-[#7C5CFF] text-white placeholder-[#A39CB8]/50 px-4 py-3 text-sm outline-none transition-colors"
+                  />
+                </div>
 
-              <button
-                type="submit"
-                disabled={googleBusy || redirectBusy}
-                className="w-full inline-flex items-center justify-center gap-2.5 rounded-full bg-[#7C5CFF] hover:bg-[#6A48F5] disabled:opacity-60 text-white text-sm font-semibold px-5 py-3.5 transition-colors cursor-pointer"
-              >
-                {googleBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <GoogleIcon />}
-                {googleBusy ? 'Signing in with Google...' : 'Continue with Google'}
-              </button>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#7C5CFF] hover:bg-[#6A48F5] disabled:opacity-60 text-white text-sm font-semibold px-5 py-3.5 transition-colors cursor-pointer"
+                >
+                  {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
+                  {busy ? 'Sending Code...' : 'Get Login Code'}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleVerifyOtp} className="mt-6 space-y-4">
+                {previewCode && (
+                  <div className="bg-[#16102E] border border-[#7C5CFF]/40 rounded-xl px-4 py-3 text-xs text-[#A39CB8] leading-relaxed">
+                    <p className="font-semibold text-[#9B82FF] mb-1">Your Login Code</p>
+                    <p>
+                      Email delivery is not configured yet. Tap your code{' '}
+                      <button
+                        type="button"
+                        onClick={() => setCode(previewCode)}
+                        className="font-mono text-white font-bold underline decoration-[#7C5CFF] cursor-pointer"
+                      >
+                        {previewCode}
+                      </button>{' '}
+                      to fill it in.
+                    </p>
+                  </div>
+                )}
 
-              {showRedirectFallback && (
+                <div>
+                  <label htmlFor="client-otp-input" className="block text-xs font-semibold text-[#A39CB8] mb-2">
+                    6-Digit Verification Code
+                  </label>
+                  <input
+                    id="client-otp-input"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    required
+                    autoFocus
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="000000"
+                    className="w-full rounded-xl bg-[#070512] border border-[#231A40] focus:border-[#7C5CFF] text-white placeholder-[#A39CB8]/40 px-4 py-3 text-center font-mono text-xl tracking-[0.45em] outline-none transition-colors tabular-nums"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#7C5CFF] hover:bg-[#6A48F5] disabled:opacity-60 text-white text-sm font-semibold px-5 py-3.5 transition-colors cursor-pointer"
+                >
+                  {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                  {busy ? 'Verifying...' : 'Verify & Sign In'}
+                </button>
+
                 <button
                   type="button"
-                  disabled={googleBusy || redirectBusy}
-                  onClick={handleRedirectLogin}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#16102E] hover:bg-[#1E163D] border border-[#7C5CFF]/60 disabled:opacity-60 text-white text-xs font-semibold px-5 py-3 transition-colors cursor-pointer"
+                  onClick={() => {
+                    setStep('email');
+                    setCode('');
+                    setPreviewCode(null);
+                    setError(null);
+                  }}
+                  className="w-full text-xs text-[#A39CB8] hover:text-white py-1.5 transition-colors cursor-pointer"
                 >
-                  {redirectBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowRight className="w-3.5 h-3.5" />}
-                  {redirectBusy ? 'Redirecting to Google...' : 'Sign in in this tab (No Popup)'}
+                  Use a different email address
                 </button>
-              )}
-
-              <p className="text-[11px] text-[#A39CB8] text-center leading-relaxed pt-1">
-                Your Google account automatically binds to this device according to your access limit.
-              </p>
-            </form>
+              </form>
+            )}
           </motion.div>
         </motion.div>
       )}

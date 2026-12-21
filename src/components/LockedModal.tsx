@@ -56,7 +56,7 @@ export function LockedModal({ video, user, onClose, onOpenAuth }: LockedModalPro
             </h2>
 
             <p className="mt-3 text-sm text-[#A39CB8] leading-relaxed">
-              This video is locked. Only approved Google accounts can watch it.
+              This video is locked. Only admin-approved emails can log in and watch it.
             </p>
 
             {user && (
@@ -75,7 +75,7 @@ export function LockedModal({ video, user, onClose, onOpenAuth }: LockedModalPro
                 className="flex-1 inline-flex items-center justify-center gap-2 rounded-full bg-[#7C5CFF] hover:bg-[#6A48F5] text-white text-sm font-semibold px-5 py-3 transition-colors cursor-pointer"
               >
                 <ShieldCheck className="w-4 h-4" />
-                {user ? 'Try Another Google Account' : 'Continue with Google'}
+                {user ? 'Try Another Email' : 'Login with Email'}
               </button>
               <button
                 type="button"
