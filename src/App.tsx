@@ -10,11 +10,18 @@ import { AuthModal } from './components/AuthModal';
 import { VideoPlayerModal } from './components/VideoPlayerModal';
 import { AdminPanel } from './components/AdminPanel';
 import { apiRequest, setClientMemoryToken } from './lib/api';
-import { testConnection } from './lib/firebase';
+import { getClientDeviceInfo } from './lib/device';
+import { consumeGoogleRedirectResult, formatFirebaseAuthError, testConnection } from './lib/firebase';
 import type { ClientUser, PlaybackPayload, PublicCourseVideo } from './types/app';
 
 function isAdminPath(): boolean {
-  return window.location.pathname === '/@admin' || window.location.pathname === '/@admin/';
+  let pathname = window.location.pathname;
+  try {
+    pathname = decodeURIComponent(pathname);
+  } catch {
+    // keep raw pathname if malformed encoding
+  }
+  return pathname === '/@admin' || pathname === '/@admin/';
 }
 
 export default function App() {
@@ -30,6 +37,7 @@ export default function App() {
   const [playback, setPlayback] = useState<PlaybackPayload | null>(null);
   const [playerLoading, setPlayerLoading] = useState(false);
   const [playerError, setPlayerError] = useState<string | null>(null);
+  const [authBannerError, setAuthBannerError] = useState<string | null>(null);
 
   // Run Firebase startup connection check once
   useEffect(() => {
@@ -58,6 +66,39 @@ export default function App() {
       setLoading(false);
     }
   }, []);
+
+  // Complete Google redirect sign-in if returning from same-tab redirect flow
+  useEffect(() => {
+    if (onAdminRoute) return;
+    let active = true;
+    (async () => {
+      try {
+        const result = await consumeGoogleRedirectResult();
+        if (!result || !active) return;
+        const { deviceId, deviceLabel } = getClientDeviceInfo();
+        const res = await apiRequest<{
+          authenticated: boolean;
+          sessionToken?: string;
+          user: ClientUser;
+        }>('/api/auth/firebase-login', {
+          method: 'POST',
+          body: JSON.stringify({ idToken: result.idToken, deviceId, deviceLabel }),
+        });
+        if (!active) return;
+        if (res.sessionToken) setClientMemoryToken(res.sessionToken);
+        setUser(res.user);
+        setAuthBannerError(null);
+        await loadCatalog();
+      } catch (err) {
+        if (active) {
+          setAuthBannerError(formatFirebaseAuthError(err));
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [onAdminRoute, loadCatalog]);
 
   useEffect(() => {
     if (!onAdminRoute) {
@@ -141,6 +182,23 @@ export default function App() {
           />
 
           <main className="flex-1">
+            {authBannerError && (
+              <div className="mx-auto max-w-6xl px-4 sm:px-6 pt-4">
+                <div
+                  role="alert"
+                  className="bg-[#2A1525] border border-[#FF4D6A]/40 text-[#FF4D6A] rounded-xl px-4 py-3 text-xs sm:text-sm font-medium flex items-center justify-between gap-4"
+                >
+                  <span>{authBannerError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setAuthBannerError(null)}
+                    className="text-xs font-semibold underline cursor-pointer shrink-0"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            )}
             <Hero
               user={user}
               totalLessons={videos.length}

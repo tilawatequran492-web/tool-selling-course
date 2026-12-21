@@ -159,7 +159,7 @@ export function CourseGrid({ videos, loading, onSelectVideo }: CourseGridProps) 
   const extraVideos = videos.filter((v) => v.category === 'extra');
 
   return (
-    <section id="course" className="py-16 sm:py-24 px-4 sm:px-6 border-t border-[#231A40] scroll-mt-20">
+    <section id="course" className="py-12 sm:py-16 px-4 sm:px-6 border-t border-[#231A40] scroll-mt-20">
       <div className="mx-auto max-w-6xl space-y-16">
         <div>
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">

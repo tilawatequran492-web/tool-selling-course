@@ -1,5 +1,12 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  signOut,
+} from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -70,9 +77,7 @@ export async function testConnection(): Promise<void> {
   }
 }
 
-export async function signInWithGooglePopup(
-  emailHint?: string
-): Promise<{ idToken: string; email: string; displayName: string }> {
+function buildGoogleProvider(emailHint?: string): GoogleAuthProvider {
   const provider = new GoogleAuthProvider();
   const params: Record<string, string> = { prompt: 'select_account' };
   const cleanHint = (emailHint || '').trim().toLowerCase();
@@ -80,8 +85,65 @@ export async function signInWithGooglePopup(
     params.login_hint = cleanHint;
   }
   provider.setCustomParameters(params);
+  return provider;
+}
 
+export function getFirebaseAuthErrorCode(error: unknown): string {
+  if (error && typeof error === 'object' && 'code' in error && typeof (error as { code: unknown }).code === 'string') {
+    return (error as { code: string }).code;
+  }
+  return '';
+}
+
+export function formatFirebaseAuthError(error: unknown): string {
+  const code = getFirebaseAuthErrorCode(error);
+  if (code === 'auth/popup-blocked') {
+    return 'Popup was blocked by your browser. Please allow popups for this site or use redirect sign-in below.';
+  }
+  if (code === 'auth/popup-closed-by-user') {
+    return 'Sign-in window was closed before finishing. Please try again.';
+  }
+  if (code === 'auth/cancelled-popup-request') {
+    return 'Another sign-in window is already open. Please finish or close it first.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'This website domain is not authorized in Firebase Auth settings yet.';
+  }
+  return error instanceof Error ? error.message : 'Google sign-in could not be completed. Please try again.';
+}
+
+export function isRunningInIframe(): boolean {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+export async function signInWithGooglePopup(
+  emailHint?: string
+): Promise<{ idToken: string; email: string; displayName: string }> {
+  const provider = buildGoogleProvider(emailHint);
   const cred = await signInWithPopup(auth, provider);
+  const idToken = await cred.user.getIdToken(true);
+  const email = (cred.user.email || '').trim().toLowerCase();
+  const displayName = cred.user.displayName || '';
+  await signOut(auth).catch(() => {});
+  return { idToken, email, displayName };
+}
+
+export async function signInWithGoogleRedirect(emailHint?: string): Promise<void> {
+  const provider = buildGoogleProvider(emailHint);
+  await signInWithRedirect(auth, provider);
+}
+
+export async function consumeGoogleRedirectResult(): Promise<{
+  idToken: string;
+  email: string;
+  displayName: string;
+} | null> {
+  const cred = await getRedirectResult(auth);
+  if (!cred?.user) return null;
   const idToken = await cred.user.getIdToken(true);
   const email = (cred.user.email || '').trim().toLowerCase();
   const displayName = cred.user.displayName || '';

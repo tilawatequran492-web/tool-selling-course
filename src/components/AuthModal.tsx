@@ -1,9 +1,15 @@
 import { useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { X, Loader2, ShieldCheck } from 'lucide-react';
+import { X, Loader2, ShieldCheck, ArrowRight } from 'lucide-react';
 import { apiRequest, setClientMemoryToken } from '../lib/api';
 import { getClientDeviceInfo } from '../lib/device';
-import { signInWithGooglePopup } from '../lib/firebase';
+import {
+  formatFirebaseAuthError,
+  getFirebaseAuthErrorCode,
+  isRunningInIframe,
+  signInWithGooglePopup,
+  signInWithGoogleRedirect,
+} from '../lib/firebase';
 import { isValidCourseEmail } from '../utils/course';
 import type { ClientUser } from '../types/app';
 
@@ -30,16 +36,36 @@ function GoogleIcon() {
 export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
   const [emailHint, setEmailHint] = useState('');
   const [googleBusy, setGoogleBusy] = useState(false);
+  const [redirectBusy, setRedirectBusy] = useState(false);
+  const [showRedirectFallback, setShowRedirectFallback] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const resetAndClose = () => {
     setError(null);
+    setShowRedirectFallback(false);
     onClose();
+  };
+
+  const handleRedirectLogin = async () => {
+    setError(null);
+    const trimmed = emailHint.trim().toLowerCase();
+    if (trimmed && !isValidCourseEmail(trimmed)) {
+      setError('Please enter a valid Google email address, or leave it blank.');
+      return;
+    }
+    setRedirectBusy(true);
+    try {
+      await signInWithGoogleRedirect(trimmed || undefined);
+    } catch (err) {
+      setError(formatFirebaseAuthError(err));
+      setRedirectBusy(false);
+    }
   };
 
   const handleGoogleLogin = async (e?: FormEvent) => {
     if (e) e.preventDefault();
     setError(null);
+    setShowRedirectFallback(false);
 
     const trimmed = emailHint.trim().toLowerCase();
     if (trimmed && !isValidCourseEmail(trimmed)) {
@@ -63,7 +89,26 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
       onAuthenticated(res.user);
       resetAndClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Google sign-in was canceled or could not be verified.');
+      const code = getFirebaseAuthErrorCode(err);
+      const popupBlocked =
+        code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment';
+
+      if (popupBlocked && !isRunningInIframe()) {
+        // Seamlessly switch to same-tab Google redirect on normal browser windows
+        try {
+          await signInWithGoogleRedirect(trimmed || undefined);
+          return;
+        } catch (redirErr) {
+          setError(formatFirebaseAuthError(redirErr));
+          setShowRedirectFallback(true);
+          return;
+        }
+      }
+
+      if (popupBlocked) {
+        setShowRedirectFallback(true);
+      }
+      setError(formatFirebaseAuthError(err));
     } finally {
       setGoogleBusy(false);
     }
@@ -119,7 +164,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
               </div>
             )}
 
-            <form onSubmit={handleGoogleLogin} className="mt-6 space-y-4">
+            <form onSubmit={handleGoogleLogin} className="mt-6 space-y-3.5">
               <div>
                 <label htmlFor="client-email-hint" className="block text-xs font-semibold text-[#A39CB8] mb-2">
                   Your Google Email (Optional)
@@ -136,12 +181,24 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
 
               <button
                 type="submit"
-                disabled={googleBusy}
+                disabled={googleBusy || redirectBusy}
                 className="w-full inline-flex items-center justify-center gap-2.5 rounded-full bg-[#7C5CFF] hover:bg-[#6A48F5] disabled:opacity-60 text-white text-sm font-semibold px-5 py-3.5 transition-colors cursor-pointer"
               >
                 {googleBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <GoogleIcon />}
                 {googleBusy ? 'Signing in with Google...' : 'Continue with Google'}
               </button>
+
+              {showRedirectFallback && (
+                <button
+                  type="button"
+                  disabled={googleBusy || redirectBusy}
+                  onClick={handleRedirectLogin}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#16102E] hover:bg-[#1E163D] border border-[#7C5CFF]/60 disabled:opacity-60 text-white text-xs font-semibold px-5 py-3 transition-colors cursor-pointer"
+                >
+                  {redirectBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowRight className="w-3.5 h-3.5" />}
+                  {redirectBusy ? 'Redirecting to Google...' : 'Sign in in this tab (No Popup)'}
+                </button>
+              )}
 
               <p className="text-[11px] text-[#A39CB8] text-center leading-relaxed pt-1">
                 Your Google account automatically binds to this device according to your access limit.
